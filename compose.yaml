@@ -1,0 +1,6 @@
+services:
+  pptxtopdf:
+    image: pptxtopdf
+    build:
+      context: .
+      dockerfile: ./Dockerfile
