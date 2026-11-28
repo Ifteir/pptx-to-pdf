@@ -1,5 +1,7 @@
+import os
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 
@@ -8,8 +10,7 @@ def get_libreoffice_binary() -> str:
         if shutil.which(binary):
             return binary
     raise FileNotFoundError(
-        "Neither 'soffice' nor 'libreoffice' was found in PATH. "
-        "Install LibreOffice and add its program folder to PATH."
+        "Neither 'soffice' nor 'libreoffice' was found in PATH."
     )
 
 
@@ -18,34 +19,42 @@ def convert_pptx_to_pdf(input_pptx: str, output_dir: str = "output") -> Path:
     out_path = Path(output_dir).resolve()
 
     if not pptx_path.exists():
-        raise FileNotFoundError(f"Input file not found: {pptx_path}")
+        raise FileNotFoundError(f"File not found: {pptx_path}")
     if pptx_path.suffix.lower() != ".pptx":
         raise ValueError("Input file must be a .pptx presentation")
 
     out_path.mkdir(parents=True, exist_ok=True)
     binary = get_libreoffice_binary()
 
-    cmd = [
-        binary,
-        "--headless",
-        "--convert-to",
-        "pdf",
-        "--outdir",
-        str(out_path),
-        str(pptx_path),
-    ]
+    with tempfile.TemporaryDirectory(prefix="lo_profile_") as profile_dir:
+        profile_uri = Path(profile_dir).as_uri()
+        cmd = [
+            binary,
+            "--headless",
+            f"-env:UserInstallation={profile_uri}",
+            "--convert-to",
+            "pdf",
+            "--outdir",
+            str(out_path),
+            str(pptx_path),
+        ]
 
-    result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        env = os.environ.copy()
+        env["HOME"] = "/tmp"
+
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=180,
+            env=env,
+        )
+
     if result.returncode != 0:
-        raise RuntimeError(f"LibreOffice conversion failed: {result.stderr}")
+        raise RuntimeError(f"Conversion failed: {result.stderr}")
 
     pdf_path = out_path / f"{pptx_path.stem}.pdf"
     if not pdf_path.exists():
-        raise FileNotFoundError("Expected output PDF was not generated.")
+        raise FileNotFoundError("PDF output was not created.")
 
     return pdf_path
-
-
-if __name__ == "__main__":
-    generated_pdf = convert_pptx_to_pdf("sample.pptx", "output")
-    print(f"Converted successfully: {generated_pdf}")
